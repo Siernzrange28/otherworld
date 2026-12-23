@@ -476,7 +476,7 @@ fn change(
             .ok_or_else(|| format!("no port from {} on is free", cfg.port))?;
         if port != cfg.port {
             let wait = Duration::from_secs(2);
-            let twin = link::state_of(&cfg.own_url(), cfg.token.as_deref(), wait).is_ok();
+            let twin = link::own_state(&cfg, wait).is_ok();
             let who = if twin {
                 "an Otherworld that was started by hand"
             } else {

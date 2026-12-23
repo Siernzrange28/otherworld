@@ -6,8 +6,9 @@ vulnerability" on the Security tab of this repository, not a public issue.
 What it promises. `otherworld prove` ([src/prove](src/prove)) and `cargo test` check it with made-up agents:
 
 - Out of the box it answers only its own computer. With the network on, only somebody with a secret gets in. Everybody
-  else gets the empty page, the files of the worlds and `{"ok":true}`, and nothing about your agents. The one exception is
-  `--public-read`, in the settings `"public_read": true`. It is off, and it lets anybody who reaches the port look.
+  else gets the empty page, the files of the worlds and `{"ok":true}`, and nothing about your agents. The one exception
+  is `--public-read`, in the settings `"public_read": true`. It is off, and it lets anybody who reaches the port look.
+  Websites still cannot: the hub then has to be called by its address or by a name of your own network.
 - There are two secrets. Your other computers use the full one: it can look, send agents and open their links. A tablet or
   phone gets the second one, in its address, and the browser there remembers it. It can look and do nothing else.
 - Text from prompts and replies is not shown and not sent, unless you turn that on. Each computer decides it for what it

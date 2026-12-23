@@ -192,6 +192,12 @@ pub fn state_of(url: &str, token: Option<&str>, wait: Duration) -> Result<JsonVa
     }
 }
 
+/// What the hub on this computer shows. It wants no token from here, so it gets none: when it is not running, any other
+/// program can sit on its port and listen.
+pub fn own_state(cfg: &Config, wait: Duration) -> Result<JsonVal, String> {
+    state_of(&cfg.own_url(), None, wait)
+}
+
 /// One computer in what a hub shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Seen {
@@ -349,7 +355,7 @@ pub fn run_link(mut args: Args) -> Result<u8, String> {
             .collect(),
         None => Vec::new(),
     };
-    let running = state_of(&cfg.own_url(), cfg.token.as_deref(), WAIT).is_ok();
+    let running = own_state(&cfg, WAIT).is_ok();
     if as_json {
         let all = |list: &[String]| JsonVal::Arr(list.iter().map(JsonVal::s).collect());
         let urls: Vec<String> = hubs.iter().map(|h| format!("http://{h}")).collect();
@@ -569,6 +575,29 @@ mod tests {
             (false, true) => (400, "{}".to_string()),
             (false, false) => (401, "{}".to_string()),
         }
+    }
+
+    #[test]
+    fn whoever_took_the_port_of_our_hub_gets_no_token() {
+        // It answers like a hub, and only when it was not told a secret.
+        let taken = server(|request| match request.contains("SECRET") {
+            true => (500, String::new()),
+            false => hub("GET /api/state "),
+        });
+        let cfg = Config {
+            port: taken.port(),
+            token: Some("SECRET-full".to_string()),
+            view_token: Some("SECRET-view".to_string()),
+            ..Config::default()
+        };
+        for bind in ["127.0.0.1", "0.0.0.0", "100.64.0.10"] {
+            let cfg = Config {
+                bind: bind.to_string(),
+                ..cfg.clone()
+            };
+            assert!(own_state(&cfg, WAIT).is_ok(), "{bind}");
+        }
+        assert!(state_of(&cfg.own_url(), cfg.token.as_deref(), WAIT).is_err());
     }
 
     #[test]

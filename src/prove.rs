@@ -311,6 +311,7 @@ fn execute_mesh_and_security_checks(base: &str, port: u16, token: &str) -> Resul
         "Remote Mac",
         Some(&m),
         &[sample_agent("a-1", AgentState::Needs, t0, 120)],
+        true,
         t0,
     );
     let r1 = http_post_json(&format!("{base}/api/push"), Some(token), &payload1, 2000)?;
@@ -347,6 +348,7 @@ fn execute_mesh_and_security_checks(base: &str, port: u16, token: &str) -> Resul
         "Remote Mac",
         Some(&m),
         &[sample_agent("a-1", AgentState::Working, t1, 121)],
+        true,
         t1,
     );
     let _ = http_post_json(&format!("{base}/api/push"), Some(token), &payload2, 2000)?;
@@ -369,6 +371,7 @@ fn execute_mesh_and_security_checks(base: &str, port: u16, token: &str) -> Resul
         "Remote Mac",
         Some(&m),
         &[sample_agent("a-2", AgentState::Needs, t2, 45)],
+        true,
         t2,
     );
     let _ = http_post_json(&format!("{base}/api/push"), Some(token), &payload3, 2000)?;
@@ -395,6 +398,7 @@ fn execute_mesh_and_security_checks(base: &str, port: u16, token: &str) -> Resul
         "Remote Mac",
         Some(&m),
         &[sample_agent("a-2", AgentState::Needs, t3, 45)],
+        true,
         t3,
     );
     let _ = http_post_json(&format!("{base}/api/push"), Some(token), &payload4, 2000)?;
@@ -408,7 +412,7 @@ fn execute_mesh_and_security_checks(base: &str, port: u16, token: &str) -> Resul
     println!("PASS  5/{ALL_CHECKS} recovery: reconnect returns to ok with 0 duplicate alerts");
 
     // 6. Second machine with 0 agents reports explicit healthy ok
-    let payload_zero = build_push_payload("quiet-node", "Quiet Node", Some(&m), &[], t3);
+    let payload_zero = build_push_payload("quiet-node", "Quiet Node", Some(&m), &[], true, t3);
     let _ = http_post_json(
         &format!("{base}/api/push"),
         Some(token),
@@ -431,6 +435,7 @@ fn execute_mesh_and_security_checks(base: &str, port: u16, token: &str) -> Resul
         "Quiet Node",
         Some(&m),
         &[sample_agent("old-ask", AgentState::Needs, ancient, 8)],
+        true,
         t3,
     );
     let _ = http_post_json(&format!("{base}/api/push"), Some(token), &payload_old, 2000)?;

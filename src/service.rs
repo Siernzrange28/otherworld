@@ -496,7 +496,7 @@ impl Service {
 /// What the hub with these settings shows, when it runs and it is really ours.
 pub fn answers(cfg: &Config) -> Option<JsonVal> {
     let wait = Duration::from_secs(3);
-    let state = link::state_of(&cfg.own_url(), cfg.token.as_deref(), wait).ok()?;
+    let state = link::own_state(cfg, wait).ok()?;
     let hub = state
         .get("hub")
         .and_then(|h| h.get("id"))

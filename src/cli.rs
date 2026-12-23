@@ -67,7 +67,7 @@ It starts from your saved settings. What you give here counts for this run only.
 Who may look and send
   --token <secret>        For your other computers: send, look and open (or $OTHERWORLD_TOKEN)
   --view-token <secret>   For a tablet or phone: look, nothing else
-  --public-read           Anybody who can reach the port may look
+  --public-read           Anybody who can reach the port may look. A website cannot
 
 What it reads
   --source <where>        auto, local, caprock, mesh or demo (auto)
@@ -385,8 +385,13 @@ fn serve(mut args: Args, saved: Option<Config>) -> Result<u8, String> {
         display::when_ready(&shown, &places)
     };
     run_serve(cfg, on_ready).map(|()| 0).map_err(|e| {
+        let at = match e.strip_prefix("bind ") {
+            None => return e,
+            Some(own) if own.starts_with(&format!("{ONLY_HERE}:")) => ONLY_HERE,
+            Some(_) => shown.bind.as_str(),
+        };
         // It has let go of its port by now, so a port that is still taken is the reason.
-        let again = TcpListener::bind((shown.bind.as_str(), shown.port));
+        let again = TcpListener::bind((at, shown.port));
         if !again.is_err_and(|e| e.kind() == ErrorKind::AddrInUse) {
             return e;
         }

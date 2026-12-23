@@ -54,6 +54,11 @@ impl Gatherer {
         }
     }
 
+    /// None of the names is one that Caprock made.
+    pub fn own_names(&self) -> bool {
+        self.cfg.scan.own_names()
+    }
+
     /// An error means: Caprock is away for a moment, keep what you have.
     pub fn gather(&mut self, now_s: u64) -> Result<Gathered, String> {
         let mut own: Vec<AgentRecord> = Vec::new();

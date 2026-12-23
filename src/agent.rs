@@ -36,17 +36,20 @@ pub struct AgentConfig {
     pub done_ttl_s: u64,
 }
 
+/// `own_names`: no name in it is one that Caprock made, which can be text from a prompt.
 pub fn build_push_payload(
     host_id: &str,
     host_label: &str,
     metrics: Option<&MachineMetrics>,
     agents: &[AgentRecord],
+    own_names: bool,
     sent_at_s: u64,
 ) -> String {
     let mut fields = vec![
         ("host_id", JsonVal::s(host_id)),
         ("host_label", JsonVal::s(host_label)),
         ("sent_at_s", JsonVal::u(sent_at_s)),
+        ("own_names", JsonVal::b(own_names)),
         (
             "agents",
             JsonVal::Arr(agents.iter().map(AgentRecord::to_push_json).collect()),
@@ -104,10 +107,11 @@ impl Helper {
         let found = self.gatherer.gather(now_epoch_s())?;
         let cfg = &self.cfg;
         let url = format!("{}/api/push", cfg.hub_url.trim().trim_end_matches('/'));
+        let own_names = self.gatherer.own_names();
         let send =
             |id: &str, label: &str, metrics: Option<&MachineMetrics>, agents: &[AgentRecord]| {
                 // The clock is read here, because the look at a big history can take a while.
-                let body = build_push_payload(id, label, metrics, agents, now_epoch_s());
+                let body = build_push_payload(id, label, metrics, agents, own_names, now_epoch_s());
                 let answer = http_post_json(&url, Some(&cfg.token), &body, PUSH_TIMEOUT_MS)?;
                 match answer.status {
                     200 => Ok((agents.len(), answer.status)),

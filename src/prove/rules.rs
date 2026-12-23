@@ -213,7 +213,7 @@ fn push(live: &Live, agents: &[AgentRecord]) -> Check {
 
 /// A push from a computer whose clock says `its_now_s`.
 fn push_by(live: &Live, agents: &[AgentRecord], its_now_s: u64) -> Check {
-    let body = build_push_payload("prove-box", "Prove Box", None, agents, its_now_s);
+    let body = build_push_payload("prove-box", "Prove Box", None, agents, true, its_now_s);
     let answer = live.call(
         "POST",
         "/api/push",
@@ -404,7 +404,7 @@ fn access() -> Check {
         push(&live, &[agent])?;
         for (who, headers, expected) in &callers {
             let [mut state, mut link, mut open, pushes] = *expected;
-            if public_read && state == 401 {
+            if public_read && state == 401 && !who.starts_with("a website") {
                 (state, link, open) = (200, 403, 403);
             }
             let touching: Vec<_> = headers.iter().copied().chain([TOUCH]).collect();
@@ -891,6 +891,11 @@ fn private_by_default() -> Check {
         ensure(sent.contains("MARK") == show_text, || {
             format!("show_text is {show_text}, but the push says: {sent}")
         })?;
+        let own_names = !(show_text && show_titles);
+        ensure(
+            sent.contains(&format!(r#""own_names":{own_names}"#)),
+            || format!("the helper does not say that own_names is {own_names}: {sent}"),
+        )?;
     }
 
     // An older helper sends text. The hub does not pass it on.

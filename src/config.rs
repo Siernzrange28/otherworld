@@ -8,6 +8,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::net::Ipv6Addr;
 use std::path::{Path, PathBuf};
 
 use crate::json::{self, JsonVal};
@@ -306,23 +307,18 @@ impl Config {
         !is_only_here(&self.bind)
     }
 
-    /// The host part of an address that reaches this hub from this computer.
-    fn own_host(&self) -> String {
-        match self.bind.trim().trim_matches(['[', ']']) {
-            "127.0.0.1" | "localhost" | WHOLE_NETWORK | "::" => ONLY_HERE.to_string(),
-            v6 if v6.contains(':') => format!("[{v6}]"),
-            one => one.to_string(),
-        }
-    }
-
-    /// This computer looks at its own hub without a token.
-    pub fn needs_no_token(&self) -> bool {
-        is_only_here(&self.own_host())
-    }
-
-    /// The hub of this computer, as this computer reaches it.
+    /// The hub of this computer, as this computer reaches it. That never takes a token.
     pub fn own_url(&self) -> String {
-        format!("http://{}:{}", self.own_host(), self.port)
+        format!("http://{}:{}", own_host(&self.bind), self.port)
+    }
+}
+
+/// Where a hub hears its own computer, whatever address of the network it listens on. All addresses of IPv6 are not those of
+/// IPv4 too on every system.
+pub fn own_host(bind: &str) -> &'static str {
+    match bind.trim().trim_matches(['[', ']']).parse::<Ipv6Addr>() {
+        Ok(ip) if ip.is_loopback() || ip.is_unspecified() => "[::1]",
+        _ => ONLY_HERE,
     }
 }
 
@@ -687,17 +683,17 @@ pub mod tests {
             (c.own_url().as_str(), c.network()),
             ("http://127.0.0.1:9000", true)
         );
-        assert!(c.needs_no_token());
         c.bind = "100.64.0.10".to_string();
         assert_eq!(
             (c.own_url().as_str(), c.network()),
-            ("http://100.64.0.10:9000", true)
+            ("http://127.0.0.1:9000", true)
         );
-        assert!(!c.needs_no_token());
-        c.bind = "::1".to_string();
-        assert_eq!(
-            (c.own_url().as_str(), c.network()),
-            ("http://[::1]:9000", false)
-        );
+        for (bind, network) in [("::1", false), ("[::1]", false), ("::", true)] {
+            c.bind = bind.to_string();
+            assert_eq!(
+                (c.own_url().as_str(), c.network()),
+                ("http://[::1]:9000", network)
+            );
+        }
     }
 }

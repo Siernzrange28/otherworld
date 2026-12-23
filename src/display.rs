@@ -621,14 +621,10 @@ pub fn forget_profiles(places: &Places) {
     }
 }
 
-/// The address of the world on this computer's own screen. When the hub listens on one network
-/// address only, the page needs a token, and after `#` a browser keeps it to itself.
+/// The address of the world on this computer's own screen. It ends up in a command line and in the log, where others can
+/// read it, so there is never a token in it.
 fn page(cfg: &Config) -> String {
-    let url = cfg.own_url();
-    match &cfg.view_token {
-        Some(view) if !cfg.needs_no_token() => format!("{url}/#t={view}"),
-        _ => format!("{url}/"),
-    }
+    format!("{}/", cfg.own_url())
 }
 
 /// With `open_on_start` the hub opens the world itself, as soon as it answers.
@@ -792,7 +788,7 @@ pub fn run_open(mut args: Args) -> Result<u8, String> {
         ));
     }
     let wait = Duration::from_secs(3);
-    if !dry && link::state_of(&cfg.own_url(), cfg.token.as_deref(), wait).is_err() {
+    if !dry && link::own_state(&cfg, wait).is_err() {
         return Err(format!(
             "Otherworld is not running. Start it first: {me} start"
         ));
@@ -1108,11 +1104,12 @@ eDP-1 connected 1920x1200+0+0 (normal left inverted right x axis y axis) 300mm x
             view_token: Some("see".to_string()),
             ..Config::default()
         };
-        assert_eq!(page(&cfg), "http://127.0.0.1:8880/");
-        cfg.bind = "0.0.0.0".to_string();
-        assert_eq!(page(&cfg), "http://127.0.0.1:8880/");
-        cfg.bind = "100.64.0.10".to_string();
-        assert_eq!(page(&cfg), "http://100.64.0.10:8880/#t=see");
+        for bind in ["127.0.0.1", "0.0.0.0", "100.64.0.10", "fd00::1"] {
+            cfg.bind = bind.to_string();
+            assert_eq!(page(&cfg), "http://127.0.0.1:8880/", "{bind}");
+        }
+        cfg.bind = "::1".to_string();
+        assert_eq!(page(&cfg), "http://[::1]:8880/");
     }
 
     #[cfg(unix)]

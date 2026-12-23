@@ -10,7 +10,7 @@ agents are doing to the hub. The page in the browser asks the hub every two seco
 | The hub's own screen (loopback peer **and** a loopback `Host` header) | yes | yes, with `X-Otherworld: 1` | needs the token |
 | `Authorization: Bearer <token>` | yes | yes, with `X-Otherworld: 1` | yes |
 | `Authorization: Bearer <view_token>` (a tablet or phone you paired) | yes | no | no |
-| Anybody else | no (401), unless the hub runs with `--public-read` | no | no |
+| Anybody else | no (401), unless the hub runs with `--public-read` and is called by a name of your own network | no | no |
 
 - The page itself, its files and `/custom/<name>.js` need no token: there is nothing private in them.
 - `GET /api/health` answers everybody with `{"ok": true}`, and with more to those who may read the state.
@@ -20,7 +20,11 @@ agents are doing to the hub. The page in the browser asks the hub every two seco
 - A proxy in front of the hub has to add `X-Forwarded-For`. The hub cannot tell the visitors of a proxy that hides itself
   from its own screen, and they would get full access. To pass on the `Host` header is not enough: a visitor can write any
   name into it.
-- A hub that listens on one address of the network, and not on `127.0.0.1`, wants the token from its own browser too.
+- A hub that listens on one address of the network only also listens on `127.0.0.1`, for its own screen. So that screen
+  never needs a token, and the hub puts none into a command line or into the log.
+- With `--public-read` the hub has to be called by its address or by a name of your own network: one without a dot, or
+  one that ends in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localdomain` or `.ts.net`. A website can make
+  a name of its own lead to your computer, so by any other name the hub asks for a token.
 - The hub does not start when both tokens are the same.
 
 Tokens are never accepted in a query string. A paired screen gets its token in the page address after `#t=`, which a
@@ -33,7 +37,7 @@ An example, shortened, with one computer and one of its agents:
 
 ```json
 {
-  "version": "1.0.0", "now_s": 1790000000, "demo": false,
+  "version": "1.0.1", "now_s": 1790000000, "demo": false,
   "hub": { "id": "studio-mac", "label": "Studio Mac" },
   "can_open": true, "show_text": false,
   "ui": { "world": "quest", "chime": false },
@@ -89,12 +93,15 @@ The list is for those who may read the state. The files need no token. See [WORL
 
 ## `POST /api/push`
 
-What a helper sends every few seconds: `{"host_id", "host_label", "sent_at_s", "metrics", "agents": […]}`, agents as above,
-but with `open_cmd` (the `cmd` of `open`) and `open_url` (a link, which the hub keeps to itself) in place of `open`. Token
-only, at most 500 agents.
+What a helper sends every few seconds: `{"host_id", "host_label", "sent_at_s", "own_names", "metrics", "agents": […]}`,
+agents as above, but with `open_cmd` (the `cmd` of `open`) and `open_url` (a link, which the hub keeps to itself) in
+place of `open`. Token only, at most 500 agents.
 
 `sent_at_s` is when it was sent, by the clock of the helper. The hub counts all times in the push from there, so a clock
 that is wrong does no harm. Up to five seconds are left alone, because a push is on its way for a moment.
+
+`own_names` is `true` when no name in it was made by Caprock, where a name can be text from a prompt. Without it, a hub
+that shows no text calls those chats after their project.
 
 ## Feeds: show anything else
 

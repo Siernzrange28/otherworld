@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use crate::config::{own_host, ONLY_HERE};
 use crate::http::{
     constant_time_eq, format_host_port, is_loopback_ip, serve_listener, HttpRequest, HttpResponse,
 };
@@ -202,7 +203,7 @@ impl Hub {
     fn access(&self, req: &HttpRequest) -> Access {
         let by_place = if is_own_screen(req) {
             Access::Full
-        } else if self.cfg.public_read {
+        } else if self.cfg.public_read && req.header("host").is_some_and(is_house_name) {
             Access::View
         } else {
             Access::None
@@ -442,11 +443,17 @@ impl Hub {
             // The helper may be set up differently, or be older than this rule.
             agents.iter_mut().for_each(AgentRecord::hide_text);
         }
-        if !self.cfg.show_titles {
-            let read = agents.iter_mut().filter(|a| a.was_read()).collect();
+        if !(self.cfg.show_text && self.cfg.show_titles) {
+            // The rule of `ScanConfig::own_names`, for a helper that is set up differently. One that keeps it says so.
+            let kept = matches!(body.get("own_names"), Some(JsonVal::Bool(true)));
+            let nameless = agents
+                .iter_mut()
+                .filter(|a| a.was_read())
+                .filter(|a| !self.cfg.show_titles || (a.source == "caprock" && !kept))
+                .collect();
             let mut names = lock(&self.names);
             let book = names.entry(host_id.to_string()).or_default();
-            book.name_after_projects(read);
+            book.name_after_projects(nameless);
         }
         let count = agents.len();
         lock(&self.fleet).ingest_push(host_id, &host_label, metrics, agents, sent_at_s, now_s);
@@ -542,6 +549,29 @@ fn is_loopback_name(host: &str) -> bool {
             || name.parse::<IpAddr>().is_ok_and(is_loopback_ip))
 }
 
+/// An address, or a name that only a network of one's own gives out. A website can make a name of its own lead to this
+/// computer (DNS rebinding), but none of these.
+fn is_house_name(host: &str) -> bool {
+    const ENDINGS: &[&str] = &[
+        ".local",
+        ".lan",
+        ".home",
+        ".home.arpa",
+        ".internal",
+        ".localdomain",
+        ".ts.net",
+    ];
+    let host = host.trim();
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    (!name.is_empty() && !name.contains('.'))
+        || name.parse::<IpAddr>().is_ok()
+        || ENDINGS.iter().any(|end| name.ends_with(end))
+}
+
 /// The name goes into an address and into the page, so only plain names count.
 fn is_world_name(name: &str) -> bool {
     name.len() <= 100
@@ -611,6 +641,15 @@ pub fn run_serve(
     let addr = listener
         .local_addr()
         .map_err(|e| format!("local_addr: {e}"))?;
+    // On one address of the network only, the hub still hears its own computer at 127.0.0.1. So its own screen needs no
+    // token, and none ends up in a command line or a log.
+    let only_there = !addr.ip().is_unspecified() && own_host(&cfg.bind) == ONLY_HERE;
+    let own_door = if only_there && addr.ip() != IpAddr::from(Ipv4Addr::LOCALHOST) {
+        let own = (ONLY_HERE, addr.port());
+        Some(TcpListener::bind(own).map_err(|e| format!("bind {}:{}: {e}", own.0, own.1))?)
+    } else {
+        None
+    };
     // What we really got: a name became an address, and port 0 became a real one.
     cfg.bind = addr.ip().to_string();
     cfg.port = addr.port();
@@ -652,6 +691,13 @@ pub fn run_serve(
     }
 
     let handler = Arc::new(move |req: &HttpRequest| hub.handle_http(req));
+    if let Some(own_door) = own_door {
+        let handler = Arc::clone(&handler);
+        thread::Builder::new()
+            .name("own door".to_string())
+            .spawn(move || serve_listener(own_door, Arc::new(AtomicBool::new(false)), handler))
+            .map_err(|e| format!("listen at {ONLY_HERE}: {e}"))?;
+    }
     serve_listener(listener, Arc::new(AtomicBool::new(false)), handler);
     Ok(())
 }
@@ -878,7 +924,8 @@ mod tests {
             let (hub, opened) = hub_with(|cfg| cfg.public_read = public_read);
             for (who, near, headers, expected) in &callers {
                 let [mut look, mut link, mut open, push] = *expected;
-                if public_read && look == 401 {
+                let by_name = !["a website under its own name", "no name at all"].contains(who);
+                if public_read && look == 401 && by_name {
                     // They may look. That is all.
                     (look, link, open) = (200, 403, 403);
                 }
@@ -1410,6 +1457,120 @@ mod tests {
                     (expected, "MARK f")
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_name_that_caprock_made_needs_a_yes_to_text_on_the_hub_too() {
+        let chat = |source: &str| {
+            format!(
+                r#"{{"id":"{source}","name":"MARK {source}","project":"web-api","source":"{source}","state":"working"}}"#
+            )
+        };
+        // What the hub shows, what the helper says about its names, and what becomes of them.
+        let cases = [
+            ((false, true), "", ("web-api", "MARK local-claude")),
+            (
+                (false, true),
+                r#""own_names":false,"#,
+                ("web-api", "MARK local-claude"),
+            ),
+            (
+                (false, true),
+                r#""own_names":"true","#,
+                ("web-api", "MARK local-claude"),
+            ),
+            (
+                (false, true),
+                r#""own_names":true,"#,
+                ("MARK caprock", "MARK local-claude"),
+            ),
+            ((true, true), "", ("MARK caprock", "MARK local-claude")),
+            (
+                (true, false),
+                r#""own_names":true,"#,
+                ("web-api", "web-api 2"),
+            ),
+        ];
+        for ((show_text, show_titles), says, expected) in cases {
+            let (hub, _) = hub_with(|cfg| {
+                (cfg.show_text, cfg.show_titles) = (show_text, show_titles);
+            });
+            let list = [chat("caprock"), chat("local-claude"), chat("feed")].join(",");
+            let text = format!(r#"{{"host_id":"box",{says}"agents":[{list}]}}"#);
+            assert_eq!(push(&hub, &text).status, 200);
+            let fleet = lock(&hub.fleet);
+            let name = |id: &str| fleet.find_agent("box", id).unwrap().name.clone();
+            assert_eq!(
+                (name("caprock").as_str(), name("local-claude").as_str()),
+                expected,
+                "{show_text} {show_titles} {says}"
+            );
+            assert_eq!(name("feed"), "MARK feed");
+        }
+    }
+
+    #[test]
+    fn a_public_hub_is_not_public_under_the_name_of_a_website() {
+        let (hub, _) = hub_with(|cfg| cfg.public_read = true);
+        let ask = |headers: &[(&str, &str)]| {
+            let answer = hub.handle_http(&request("GET", "/api/state", false, headers, ""));
+            answer.status
+        };
+        for house in [
+            "192.168.1.20:8880",
+            "192.168.1.20",
+            "[fd7a::1]:8880",
+            "studio",
+            "studio:8880",
+            "Studio.local:8880",
+            "studio.local.:8880",
+            "nas.home.arpa",
+            "box.internal:80",
+            "studio.example.ts.net:8880",
+        ] {
+            assert_eq!(ask(&[("Host", house)]), 200, "{house}");
+        }
+        let view = format!("Bearer {VIEW}");
+        for website in [
+            "evil.example",
+            "evil.example:8880",
+            "192.168.1.20.evil.example:8880",
+            "local.evil.example",
+            "evillocal.example",
+            "ts.net.evil.example:8880",
+            "evil.example:8o",
+        ] {
+            assert_eq!(ask(&[("Host", website)]), 401, "{website}");
+            let paired = [("Host", website), ("Authorization", view.as_str())];
+            assert_eq!(ask(&paired), 200, "{website} with a token");
+        }
+        assert_eq!(ask(&[]), 401, "no name");
+        for empty in ["", " ", ".", ":8880"] {
+            assert_eq!(ask(&[("Host", empty)]), 401, "{empty:?}");
+        }
+    }
+
+    // A Mac knows no 127.0.0.2.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_hub_on_one_address_hears_its_own_computer_too() {
+        let (say, hear) = mpsc::channel();
+        thread::spawn(move || {
+            run_serve(
+                ServeConfig {
+                    bind: "127.0.0.2".to_string(),
+                    port: 0,
+                    ..hub_config("desk", "Desk")
+                },
+                Some(Box::new(move |addr| say.send(addr).unwrap())),
+            )
+        });
+        let addr = hear.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(addr.ip().to_string(), "127.0.0.2");
+        for host in ["127.0.0.1", "127.0.0.2"] {
+            let url = format!("http://{host}:{}/api/state", addr.port());
+            assert_eq!(http_get(&url, 5000).unwrap().status, 200, "{host}");
         }
     }
 
