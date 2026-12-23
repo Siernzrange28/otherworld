@@ -1,0 +1,6 @@
+Otherworld is MIT licensed (see LICENSE).
+
+The city worlds (web/worlds/skylines/*.json) are simplified outlines made from OpenStreetMap building data.
+That data is (c) OpenStreetMap contributors and is available under the Open Database License (ODbL) 1.0:
+https://www.openstreetmap.org/copyright and https://opendatacommons.org/licenses/odbl/1-0/
+The outlines in web/worlds/skylines are shared under the same license. The city worlds show the credit on screen.

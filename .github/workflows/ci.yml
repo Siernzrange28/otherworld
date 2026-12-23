@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Tests, with setup and install.sh from beginning to end
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Prove the whole thing with made-up agents
+        run: ./target/release/otherworld prove
+
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: What the page believes, and the life in the pond
+        run: node --test tests/*.test.mjs
+
+  # Nobody without Windows can try this part, so it runs here: install, look, update, undo.
+  windows-install:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Make the archive
+        shell: bash
+        run: scripts/build-release.sh windows-x86_64
+      - name: Install it, look, update it, fail twice and undo it
+        shell: powershell
+        run: |
+          $env:OTHERWORLD_BASE_URL = "file:///$((Get-Location).Path -replace '\\', '/')/dist"
+          $install = [scriptblock]::Create((Get-Content -Raw install.ps1))
+          $me = "$env:LOCALAPPDATA\Programs\otherworld\otherworld.exe"
+          function Check([string]$What) { if ($LASTEXITCODE -ne 0) { throw "$What did not work" } }
+          & $install --yes --name Runner --fullscreen off
+          Check 'install'
+          & $me status
+          Check 'status after the installation'
+          & $install
+          Check 'update'
+          & $me status --json
+          Check 'status after the update'
+
+          # Two updates that fail: in the last setup, and at a file that cannot be moved. Each time
+          # the very files from before are back, and running.
+          (Get-Item $me).LastWriteTimeUtc = '2001-02-03'
+          & $install --yes --nonsense
+          if ($LASTEXITCODE -ne 1) { throw "a setup that fails ended with $LASTEXITCODE" }
+          & $me status
+          Check 'status after a setup that failed'
+          function Move-Item {
+            if ("$args" -like '*otherworldw.exe -Dest*.old*') { throw 'it is locked' }
+            Microsoft.PowerShell.Management\Move-Item @args
+          }
+          $said = try { & $install } catch { "$_" }
+          Remove-Item function:Move-Item
+          if ("$said" -notmatch 'it is locked') { throw "the second file was moved: $said" }
+          & $me status
+          Check 'status after a file that could not be moved'
+          if ((Get-Item $me).LastWriteTimeUtc.Year -ne 2001) { throw 'this is not the one from before' }
+          $left = Get-ChildItem (Split-Path $me) | Where-Object { $_.Name -match '\.(new|old)$' }
+          if ($left) { throw "something is left over: $left" }
+
+          & $me uninstall --remove-settings
+          Check 'uninstall'
+          & $me status
+          if ($LASTEXITCODE -ne 3) { throw 'it still runs' }
+          $global:LASTEXITCODE = 0
+
+  oldest-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.78
+      - run: cargo check --locked --all-targets
+
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck install.sh scripts/build-release.sh

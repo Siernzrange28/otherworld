@@ -1,0 +1,10 @@
+{
+  "name": "Otherworld",
+  "short_name": "Otherworld",
+  "description": "Your coding agents as a living world on your other screen.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

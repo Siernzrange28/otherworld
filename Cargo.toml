@@ -1,0 +1,34 @@
+[package]
+name = "otherworld"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.78"
+license = "MIT"
+description = "All your AI coding agents, on all your computers, as a living world on your other screen."
+readme = "README.md"
+repository = "https://github.com/Siernzrange28/otherworld"
+keywords = ["ai-agents", "claude-code", "codex", "dashboard", "monitoring"]
+categories = ["command-line-utilities", "development-tools", "visualization"]
+default-run = "otherworld"
+
+[lib]
+name = "otherworld"
+path = "src/lib.rs"
+doctest = false
+
+[[bin]]
+name = "otherworld"
+path = "src/main.rs"
+test = false
+
+# The same program without a console window. Windows starts this one at login.
+[[bin]]
+name = "otherworldw"
+path = "src/otherworldw.rs"
+test = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
