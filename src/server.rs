@@ -643,8 +643,9 @@ pub fn run_serve(
         .map_err(|e| format!("local_addr: {e}"))?;
     // On one address of the network only, the hub still hears its own computer at 127.0.0.1. So its own screen needs no
     // token, and none ends up in a command line or a log.
-    let only_there = !addr.ip().is_unspecified() && own_host(&cfg.bind) == ONLY_HERE;
-    let own_door = if only_there && addr.ip() != IpAddr::from(Ipv4Addr::LOCALHOST) {
+    let there = addr.ip().to_canonical();
+    let only_there = !there.is_unspecified() && own_host(&cfg.bind) == ONLY_HERE;
+    let own_door = if only_there && there != IpAddr::from(Ipv4Addr::LOCALHOST) {
         let own = (ONLY_HERE, addr.port());
         Some(TcpListener::bind(own).map_err(|e| format!("bind {}:{}: {e}", own.0, own.1))?)
     } else {

@@ -7,10 +7,11 @@ Small gaps, closed. None of them mattered in the usual setup.
 - A hub that listens on one address of the network only put the secret of its own screen into the command line of the
   browser, where others with an account on that computer could read it, and sometimes into the log. Now that screen
   needs no secret.
-- `status`, `open` and `setup` sent the full secret to whatever answers on the port of the hub on this computer, also when
-  that was another program. The hub wants no secret from there, so now they send none.
+- `status`, `open`, `link` and `setup` sent the full secret to whatever answers on the port of the hub on this computer,
+  also when that was another program. The hub wants no secret from there, so now they send it none.
 - With `--public-read`, a website you visit could have read the names of your agents by making a name of its own lead to
-  your computer. Now the hub has to be called by its address or by a name of your own network.
+  your computer. Now the hub only answers without a secret when it is called by its address or by a name of your own
+  network.
 - A helper that shows text could send a hub that shows none the chat names of Caprock, which can come from a prompt. Now
   the hub calls those chats after their project.
 
