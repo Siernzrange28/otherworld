@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [boat, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -34,7 +34,7 @@ jobs:
         run: ./target/release/otherworld prove
 
   page:
-    runs-on: ubuntu-latest
+    runs-on: boat
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -99,7 +99,7 @@ jobs:
           $global:LASTEXITCODE = 0
 
   oldest-rust:
-    runs-on: ubuntu-latest
+    runs-on: boat
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -107,7 +107,7 @@ jobs:
       - run: cargo check --locked --all-targets
 
   scripts:
-    runs-on: ubuntu-latest
+    runs-on: boat
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
